@@ -2,6 +2,9 @@ package com.rainy2fa.app
 
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.annotation.RequiresApi
+import java.util.Base64
+import java.security.SecureRandom
 
 /** CXF 1.0 §3.3.16. Only the fields needed by the local TOTP engine may leave this parser. */
 internal object CxfTotp {
@@ -51,6 +54,44 @@ internal object CxfTotp {
         val unused = value.length * 5 % 8
         if (unused > 4 || ALPHABET.indexOf(value.last()) % (1 shl unused) != 0) return null
         return value
+    }
+
+    // CXF 1.0 §§3.1–3.2: a single local vault, a separate Item for each TOTP credential.
+    class Export(val json: String, val count: Int, val skipped: Int)
+
+    @RequiresApi(26)
+    fun export(rows: JSONArray, rpId: String, displayName: String): Export {
+        require(rows.length() <= 1000)
+        val random = SecureRandom()
+        fun opaqueId() = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(ByteArray(16).also(random::nextBytes))
+        val items = JSONArray()
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val raw = row.opt("secret") as? String ?: continue
+            val secret = base32(raw.replace(whiteSpace, "")) ?: continue
+            val digits = if (row.has("digits")) row.integer("digits") else 6
+            val period = if (row.has("period")) row.integer("period") else 30
+            val algorithm = if (row.has("algorithm")) (row.opt("algorithm") as? String)?.lowercase() else "sha1"
+            if (digits == null || digits !in 1..10 || period == null || period !in 1..65535 ||
+                algorithm !in setOf("sha1", "sha256", "sha512")) continue
+            val issuer = row.text("issuer").ifBlank { "未知" }
+            val label = row.text("label")
+            if (issuer.length > 512 || label.length > 512) continue
+            val totp = JSONObject().put("type", "totp").put("secret", secret)
+                .put("digits", digits).put("period", period).put("algorithm", algorithm)
+                .put("issuer", issuer).put("username", label)
+            items.put(JSONObject().put("id", opaqueId()).put("title", issuer)
+                .put("credentials", JSONArray().put(totp)))
+        }
+        val account = JSONObject().put("id", opaqueId()).put("username", "").put("email", "")
+            .put("collections", JSONArray()).put("items", items)
+        val json = JSONObject().put("version", JSONObject().put("major", 1).put("minor", 0))
+            .put("exporterRpId", rpId).put("exporterDisplayName", displayName)
+            .put("timestamp", System.currentTimeMillis() / 1000L)
+            .put("accounts", JSONArray().put(account)).toString()
+        require(json.length <= 4 * 1024 * 1024)
+        return Export(json, items.length(), rows.length() - items.length())
     }
 
     fun parse(json: String, existing: JSONArray): Preview {

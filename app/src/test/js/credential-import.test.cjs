@@ -6,12 +6,12 @@ const fs = require('node:fs');
 const OTPAuth = require('../../main/assets/otpauth.umd.min.js');
 const script = fs.readFileSync(require.resolve('../../main/assets/script.js'), 'utf8');
 
-function page(initial = []) {
+function page(initial = [], AndroidBridge) {
     const nodes = new Map();
     function node(id) {
         if (!nodes.has(id)) nodes.set(id, {
             style: {}, value: '', classList: {add() {}},
-            addEventListener() {}, appendChild() {}, querySelector: node
+            addEventListener(name, callback) { this[name] = callback; }, appendChild() {}, querySelector: node
         });
         return nodes.get(id);
     }
@@ -21,12 +21,12 @@ function page(initial = []) {
         setItem(key, data) { assert.equal(key, '2fa_accounts'); this.data = data; }
     };
     const context = {
-        window: {OTPAuth, addEventListener() {}}, localStorage,
+        window: {OTPAuth, AndroidBridge, addEventListener() {}}, localStorage,
         document: {querySelector: node, createElement: node, getElementById: node},
         Date: class extends Date { static now() { return 90000; } }, setInterval() {}
     };
     vm.runInNewContext(script, context);
-    return {node, localStorage, merge: context.window.mergeImportedTotp, totpFor: context.totpFor};
+    return {node, localStorage, status: context.window.exportStatus, merge: context.window.mergeImportedTotp, totpFor: context.totpFor};
 }
 
 function rfcKey(length) {
@@ -76,4 +76,28 @@ test('storage failure, stale contents or invalid parameters cannot overwrite acc
     assert.equal(localStorage.data, '[]');
     localStorage.data = before;
     assert.equal(merge([incoming]), 1);
+});
+
+
+test('registration bridge receives presence only; settings toggle passes no account data', () => {
+    const calls = [];
+    const {node, status, merge} = page([], {
+        refreshExport(...args) { calls.push(['refresh', ...args]); },
+        toggleExport(...args) { calls.push(['toggle', ...args]); }
+    });
+    assert.deepEqual(calls.shift(), ['refresh', false]);
+    status(false, 'off');
+    const toggle = node('allow-export');
+    assert.equal(toggle.checked, false);
+    toggle.checked = true;
+    toggle.change();
+    assert.deepEqual(calls.shift(), ['toggle', true, false]);
+    status(true, 'on');
+    assert.equal(toggle.disabled, false);
+    assert.equal(node('export-status').textContent, 'on');
+    assert.equal(merge([incoming]), 1);
+    assert.deepEqual(calls.shift(), ['refresh', true]);
+    toggle.checked = false;
+    toggle.change();
+    assert.deepEqual(calls, [['toggle', false, true]]);
 });

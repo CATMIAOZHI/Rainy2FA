@@ -36,6 +36,7 @@ import androidx.fragment.app.FragmentActivity
 import com.rainy2fa.app.ui.theme.Rainy2FATheme
 import java.io.File
 import java.io.FileOutputStream
+import org.json.JSONObject
 
 class MainActivity : FragmentActivity() {
 
@@ -58,6 +59,26 @@ class MainActivity : FragmentActivity() {
 
     private val credentialImport = CredentialImport(this)
     inner class WebAppInterface(private val mContext: Context) {
+        @JavascriptInterface
+        fun refreshExport(hasAccounts: Boolean) = updateExport(null, hasAccounts)
+
+        @JavascriptInterface
+        fun toggleExport(enabled: Boolean, hasAccounts: Boolean) = updateExport(enabled, hasAccounts)
+
+        private fun updateExport(toggle: Boolean?, hasAccounts: Boolean) {
+            runOnUiThread {
+                val page = webViewRef ?: return@runOnUiThread
+                if (!isAuthenticated.value || page.url != "file:///android_asset/index.html" || isDestroyed) {
+                    return@runOnUiThread
+                }
+                ExportRegistry.update(applicationContext, toggle, hasAccounts) { enabled, message ->
+                    if (!isDestroyed && page === webViewRef && page.url == "file:///android_asset/index.html") {
+                        page.evaluateJavascript("window.exportStatus($enabled, ${JSONObject.quote(message)})", null)
+                    }
+                }
+            }
+        }
+
         @JavascriptInterface
         fun importCredentials() {
             runOnUiThread {

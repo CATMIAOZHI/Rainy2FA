@@ -236,6 +236,39 @@ input[type="text"], input[type="password"] {
 
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
+/* 应用间传输 */
+.exchange-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    font-weight: 600;
+    color: var(--text-main);
+}
+.exchange-toggle input {
+    appearance: none;
+    flex: 0 0 46px;
+    height: 28px;
+    margin: 0;
+    padding: 3px;
+    border-radius: 18px;
+    background: #dedbe2;
+}
+.exchange-toggle input::before {
+    content: '';
+    display: block;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: white;
+    transition: transform .16s;
+}
+.exchange-toggle input:checked { background: var(--primary); }
+.exchange-toggle input:checked::before { transform: translateX(18px); }
+.exchange-toggle input:disabled { opacity: .55; }
+.exchange-hint { font-size: 13px; line-height: 1.5; color: var(--text-sub); margin: 0 0 12px; }
+
 /* 按钮组 */
 .btn-primary { background: var(--primary); color: white; border: none; padding: 16px; border-radius: 16px; font-weight: bold; width: 100%; cursor: pointer; }
 .btn-primary-small { background: var(--primary); color: white; border: none; padding: 10px 24px; border-radius: 12px; font-weight: bold; cursor: pointer; }

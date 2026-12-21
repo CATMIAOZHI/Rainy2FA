@@ -197,6 +197,7 @@ window.mergeImportedTotp = function(entries) {
     }
     const count = merged.length - accounts.length;
     accounts = merged;
+    refreshExport();
     settingsModal.style.display = 'none';
     document.getElementById('search-input').value = '';
     renderAccounts();
@@ -205,6 +206,7 @@ window.mergeImportedTotp = function(entries) {
 
 function saveData() {
     localStorage.setItem('2fa_accounts', JSON.stringify(accounts));
+    refreshExport();
     renderAccounts(document.getElementById('search-input')?.value || '');
 }
 
@@ -438,6 +440,22 @@ document.getElementById('search-input').addEventListener('input', (e) => {
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => renderAccounts(e.target.value), 200);
 });
+
+// The selector only needs to know whether there are accounts. Never pass account data to register.
+const exportToggle = document.getElementById('allow-export');
+window.exportStatus = (enabled, message) => {
+    exportToggle.checked = enabled;
+    exportToggle.disabled = false;
+    document.getElementById('export-status').textContent = message;
+};
+function refreshExport() {
+    window.AndroidBridge?.refreshExport?.(accounts.length > 0);
+}
+exportToggle.addEventListener('change', () => {
+    exportToggle.disabled = true;
+    window.AndroidBridge.toggleExport(exportToggle.checked, accounts.length > 0);
+});
+refreshExport();
 
 // 设置页功能
 document.getElementById('export-btn')?.addEventListener('click', () => {

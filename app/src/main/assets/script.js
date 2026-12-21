@@ -94,8 +94,8 @@ function renderAccounts(filter = '') {
         }
         card.innerHTML = `
             <div class="account-info">
-                <div class="issuer">${acc.issuer || '未知'}</div>
-                <div class="label">${acc.label || ''}</div>
+                <div class="issuer"></div>
+                <div class="label"></div>
                 ${timeStr}
             </div>
             <div class="code-area" style="transition: opacity 0.2s; ${isBatchMode ? 'opacity: 0.3;' : ''}">
@@ -104,6 +104,10 @@ function renderAccounts(filter = '') {
             </div>
             ${rightActionArea}
         `;
+        // Never interpret names from a QR, backup or credential provider as HTML.
+        card.querySelector('.issuer').textContent = acc.issuer || '未知';
+        card.querySelector('.label').textContent = acc.label || '';
+        if (acc.digits > 6) card.querySelector('.totp-code').classList.add('wide-code');
         card.addEventListener('click', (e) => {
             if (e.target.closest('.card-edit-btn')) return;
             
@@ -131,28 +135,73 @@ function renderAccounts(filter = '') {
     updateCodes();
 }
 
+function totpFor({secret, algorithm = 'sha1', digits = 6, period = 30}) {
+    if (typeof algorithm !== 'string' || !['sha1', 'sha256', 'sha512'].includes(algorithm.toLowerCase()) ||
+        !Number.isInteger(digits) || digits < 1 || digits > 10 ||
+        !Number.isInteger(period) || period < 1 || period > 65535) throw new Error('无效的验证码参数');
+    return new window.OTPAuth.TOTP({
+        secret: secret.replace(/\s/g, '').toUpperCase(),
+        algorithm: algorithm.toUpperCase(), digits, period
+    });
+}
+
 function updateCodes() {
-    const period = 30;
-    const now = Math.floor(Date.now() / 1000);
-    const secs = period - (now % period);
-    const width = (secs / period) * 100;
+    const timestamp = Date.now();
+    const now = Math.floor(timestamp / 1000);
     accounts.forEach((acc, index) => {
+        const cEl = document.getElementById('code-' + index);
+        if (!cEl) return;
         try {
-            const totp = new window.OTPAuth.TOTP({
-                secret: acc.secret.replace(/\s/g, '').toUpperCase(),
-                digits: 6,
-                period: period
-            });
-            const cEl = document.getElementById('code-' + index);
+            const totp = totpFor(acc);
+            const period = totp.period;
             const pEl = document.getElementById('progress-' + index);
-            if (cEl) cEl.innerText = totp.generate();
-            if (pEl) pEl.style.width = width + '%';
+            cEl.innerText = totp.generate({timestamp});
+            if (pEl) pEl.style.width = ((period - now % period) / period * 100) + '%';
         } catch (e) {
-            const cEl = document.getElementById('code-' + index);
-            if (cEl) cEl.innerText = 'Error';
+            cEl.innerText = 'Error';
         }
     });
 }
+
+// Fail closed if storage is unreadable or another WebView changed it during the import.
+window.credentialImportKeys = function() {
+    const raw = localStorage.getItem('2fa_accounts');
+    const saved = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(saved) || JSON.stringify(saved) !== JSON.stringify(accounts)) {
+        throw new Error('本地数据已更改');
+    }
+    return accounts.map(a => [String(a.issuer || ''), a.secret]);
+};
+
+// Called by the native importer only after consent and a fresh biometric verification.
+window.mergeImportedTotp = function(entries) {
+    let merged;
+    try {
+        const key = (issuer, secret) => JSON.stringify([
+            issuer.trim().toLowerCase(), secret.replace(/\s/g, '').replace(/=+$/, '').toUpperCase()
+        ]);
+        const seen = new Set(window.credentialImportKeys().map(([i, s]) => key(i, s)));
+        const fresh = [];
+        for (const entry of entries) {
+            const id = key(entry.issuer, entry.secret);
+            if (seen.has(id)) continue;
+            totpFor(entry).generate();
+            seen.add(id);
+            fresh.push({...entry, createdAt: Date.now()});
+        }
+        if (!fresh.length) return 0;
+        merged = accounts.concat(fresh);
+        localStorage.setItem('2fa_accounts', JSON.stringify(merged));
+    } catch (_) {
+        return -1;
+    }
+    const count = merged.length - accounts.length;
+    accounts = merged;
+    settingsModal.style.display = 'none';
+    document.getElementById('search-input').value = '';
+    renderAccounts();
+    return count;
+};
 
 function saveData() {
     localStorage.setItem('2fa_accounts', JSON.stringify(accounts));
@@ -403,6 +452,13 @@ document.getElementById('export-btn')?.addEventListener('click', () => {
     }
 });
 
+document.getElementById('import-credentials')?.addEventListener('click', () => {
+    if (typeof window.AndroidBridge?.importCredentials !== 'function') {
+        alert('需要 Android 14 及以上和新版 Google Play 服务。');
+        return;
+    }
+    window.AndroidBridge.importCredentials();
+});
 document.getElementById('import-trigger')?.addEventListener('click', () => {
     window._fileChooserType = 'application/json';
     document.getElementById('import-file').click();

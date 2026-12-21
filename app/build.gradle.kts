@@ -77,7 +77,10 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.material.icons.extended)
 
+    implementation(libs.androidx.provider.events)
+    implementation(libs.androidx.provider.events.gms)
     testImplementation(libs.junit)
+    testImplementation(libs.json.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

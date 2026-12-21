@@ -56,8 +56,15 @@ class MainActivity : FragmentActivity() {
     
     private val isAuthenticated = mutableStateOf(false)
 
-    // JS 桥接：导出备份
+    private val credentialImport = CredentialImport(this)
     inner class WebAppInterface(private val mContext: Context) {
+        @JavascriptInterface
+        fun importCredentials() {
+            runOnUiThread {
+                if (isAuthenticated.value) webViewRef?.let(credentialImport::start)
+            }
+        }
+
         @JavascriptInterface
         fun exportBackup(jsonData: String) {
             pendingExportData = jsonData
@@ -78,6 +85,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        credentialImport.clearAbandonedTransfer()
         authenticateUser()
 
         setContent {
@@ -338,7 +346,8 @@ fun MainWebView(
                     allowFileAccess = true
                     allowContentAccess = true
                     mediaPlaybackRequiresUserGesture = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    blockNetworkLoads = true
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 }
 
                 addJavascriptInterface(jsInterface, "AndroidBridge")
@@ -347,9 +356,9 @@ fun MainWebView(
                         view: WebView?,
                         request: android.webkit.WebResourceRequest?
                     ): Boolean {
-                        val url = request?.url?.toString() ?: return false
+                        val url = request?.url?.toString() ?: return true
                         // file:// 资产保持内部加载，外部 https 链接交给系统浏览器喵
-                        return if (url.startsWith("file:///android_asset/")) {
+                        return if (url == "file:///android_asset/index.html") {
                             false
                         } else if (url.startsWith("https://") || url.startsWith("http://")) {
                             try {
@@ -359,7 +368,7 @@ fun MainWebView(
                             }
                             true
                         } else {
-                            false
+                            true
                         }
                     }
                 }

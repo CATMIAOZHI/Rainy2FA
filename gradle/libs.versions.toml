@@ -9,7 +9,12 @@ lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.10.0"
 composeBom = "2026.01.01"
 
+providerEvents = "1.0.0-beta01"
+
 [libraries]
+androidx-provider-events = { module = "androidx.credentials.providerevents:providerevents", version.ref = "providerEvents" }
+androidx-provider-events-gms = { module = "androidx.credentials.providerevents:providerevents-play-services", version.ref = "providerEvents" }
+json-test = { module = "org.json:json", version = "20240303" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

@@ -138,6 +138,7 @@ html, body {
 .account-card:active { transform: scale(0.97); }
 
 .account-info {
+    min-width: 0;
     flex: 1;
     padding-right: 15px;
 }
@@ -162,6 +163,11 @@ html, body {
     color: var(--primary);
     font-family: 'Monaco', 'Consolas', monospace;
     letter-spacing: 2px;
+}
+
+.totp-code.wide-code {
+    font-size: clamp(1.1rem, 5vw, 1.8rem);
+    letter-spacing: 1px;
 }
 
 .progress-ring {

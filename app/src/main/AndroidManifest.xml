@@ -45,6 +45,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="content" />
             </intent-filter>
+            <!-- Google Play 服务拉起导出页时，Intent 带 MIME 类型 application/octet-stream
+                 （GMS 自己的 credentialexchange.ExportCredentialsActivity 也是按这个类型登记的）。
+                 Android 的 IntentFilter 规则里，带 MIME 类型的 Intent 匹配不到只写 scheme 的过滤器，
+                 所以再登记一条带类型的，原有不带类型的保留。 -->
+            <intent-filter>
+                <action android:name="androidx.identitycredentials.action.IMPORT_CREDENTIALS" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:mimeType="application/octet-stream"
+                    android:scheme="content" />
+            </intent-filter>
         </activity>
 
         <provider
